@@ -195,9 +195,42 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 window.addEventListener('pagehide', () => { if (timer) beacon(); });
 
 // ---------- render ----------
+/** Pago/vencimiento: flag in extra.es_pago (additive jsonb). */
+function isPagoVence(it) {
+  const x = it?.extra || {};
+  return x.es_pago === true || x.pago === true;
+}
+function venceIso(it) {
+  if (!it?.vence) return null;
+  const s = String(it.vence).slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null;
+}
+function formatVence(iso) {
+  if (!iso) return '';
+  const [y, m, d] = iso.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d, 12));
+  return dt.toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+}
+function venceTagClass(iso) {
+  if (!iso) return '';
+  const hoy = todayAR();
+  if (iso < hoy) return 'danger';
+  // within 3 calendar days (inclusive of today)
+  const [y, m, d] = hoy.split('-').map(Number);
+  const soon = new Date(Date.UTC(y, m - 1, d + 3));
+  const soonIso = soon.toISOString().slice(0, 10);
+  if (iso <= soonIso) return 'warning';
+  return '';
+}
 function itemRow(it) {
   const done = effectiveDone(it);
   const links = (it.links || []).map((l) => tabLink(l.label, l.url, l.tab));
+  const vence = venceIso(it);
+  const tags = [];
+  if (vence) {
+    tags.push(el('span', { class: 'tag ' + venceTagClass(vence), title: 'Vence ' + vence }, 'Vence ' + formatVence(vence)));
+  }
+  if (it.etiqueta) tags.push(el('span', { class: 'tag ' + (it.tono || '') }, it.etiqueta));
   return el('li', { class: done ? 'done' : '', 'data-item': it.id },
     el('input', { type: 'checkbox', class: 'chk', checked: done, 'aria-label': 'Hecho: ' + it.titulo, onchange: (e) => toggle(it.id, e.target.checked) }),
     el('div', { class: 'body' },
@@ -205,7 +238,7 @@ function itemRow(it) {
       it.detalle ? el('div', { class: 'd' }, it.detalle) : null,
       links.length ? el('div', { class: 'links' }, links) : null,
       el('div', { class: 'id' }, it.id)),
-    it.etiqueta ? el('span', { class: 'tag ' + (it.tono || '') }, it.etiqueta) : null);
+    tags.length ? el('div', { class: 'tags' }, ...tags) : null);
 }
 function ofertaRow(it) {
   const done = effectiveDone(it), x = it.extra || {}, l = (it.links || [])[0];
@@ -216,6 +249,11 @@ function ofertaRow(it) {
     el('td', {}, el('strong', {}, it.titulo), el('div', { class: 'muted' }, it.detalle || ''), el('div', { class: 'id' }, it.id)),
     el('td', {}, x.modalidad || ''), el('td', {}, x.publicada || ''), el('td', {}, x.sueldo || ''),
     el('td', {}, l ? tabLink(l.label, l.url, l.tab) : ''));
+}
+function fillItemsList(ul, items, emptyMsg) {
+  if (!ul) return;
+  ul.replaceChildren(...items.map(itemRow));
+  if (!items.length) ul.append(el('li', { class: 'muted' }, emptyMsg || 'Nada por ahora.'));
 }
 function renderBrief() {
   const m = brief.meta || {};
@@ -230,15 +268,35 @@ function renderBrief() {
   for (const it of brief.items) (by[it.seccion] || by.atencion).push(it);
   // abiertos primero, tildados al final
   const ord = (a) => a.slice().sort((x, y) => effectiveDone(x) - effectiveDone(y));
-  for (const s of ['atencion', 'listos', 'resuelto']) {
-    const ul = $('#sec-' + s); ul.replaceChildren(...ord(by[s]).map(itemRow));
-    if (!by[s].length) ul.append(el('li', { class: 'muted' }, 'Nada por ahora.'));
+  const pagos = by.atencion.filter(isPagoVence);
+  const otros = by.atencion.filter((it) => !isPagoVence(it));
+  // pagos: soonest due first; null vence last; open before done
+  const ordPagos = pagos.slice().sort((a, b) => {
+    const da = effectiveDone(a) - effectiveDone(b);
+    if (da) return da;
+    const va = venceIso(a) || '9999-99-99';
+    const vb = venceIso(b) || '9999-99-99';
+    if (va !== vb) return va.localeCompare(vb);
+    return String(a.id).localeCompare(String(b.id));
+  });
+  fillItemsList($('#sec-atencion-pagos'), ordPagos, 'Sin pagos ni vencimientos.');
+  fillItemsList($('#sec-atencion'), ord(otros), 'Nada por ahora.');
+  for (const s of ['listos', 'resuelto']) {
+    fillItemsList($('#sec-' + s), ord(by[s]), 'Nada por ahora.');
   }
   const tb = $('#sec-ofertas tbody'); tb.replaceChildren(...ord(by.ofertas).map(ofertaRow));
   if (!by.ofertas.length) tb.append(el('tr', {}, el('td', { colspan: 7, class: 'muted' }, 'Sin ofertas nuevas que pasen el corte.')));
 }
 
 // ---------- agregar pendiente (items.atencion) ----------
+function syncPagoForm() {
+  const on = !!$('#pEsPago')?.checked;
+  const v = $('#pVence');
+  if (!v) return;
+  v.hidden = !on;
+  if (!on) v.value = '';
+}
+$('#pEsPago')?.addEventListener('change', syncPagoForm);
 $('#addPendiente').addEventListener('submit', async (e) => {
   e.preventDefault();
   if (!brief) return;
@@ -246,14 +304,18 @@ $('#addPendiente').addEventListener('submit', async (e) => {
   if (!titulo) return;
   const detalle = $('#pDetalle').value.trim() || null;
   const etiqueta = $('#pEtiqueta').value.trim() || null;
-  const btn = e.target.querySelector('button');
+  const es_pago = !!$('#pEsPago')?.checked;
+  const vence = es_pago ? (($('#pVence')?.value || '').trim() || null) : null;
+  const btn = e.target.querySelector('button[type=submit]') || e.target.querySelector('button');
   btn.disabled = true;
   setSync('Agregando…');
   try {
+    const payload = { titulo, detalle, etiqueta, es_pago };
+    if (vence) payload.vence = vence;
     const r = await fetch('/api/item', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ titulo, detalle, etiqueta }),
+      body: JSON.stringify(payload),
       credentials: 'same-origin',
     });
     if (r.status === 401) return showLogin();
@@ -261,6 +323,7 @@ $('#addPendiente').addEventListener('submit', async (e) => {
     const it = await r.json();
     brief.items.push(it);
     e.target.reset();
+    syncPagoForm();
     renderBrief();
     setSync('Agregado');
     $('#pTitulo').focus();

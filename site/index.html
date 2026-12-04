@@ -48,8 +48,13 @@
       <input id="pTitulo" type="text" placeholder="Pendiente o recordatorio" required maxlength="500" autocomplete="off">
       <input id="pDetalle" type="text" placeholder="Detalle (opcional)" maxlength="500" autocomplete="off">
       <input id="pEtiqueta" type="text" placeholder="Etiqueta" maxlength="40" autocomplete="off">
+      <label class="check-label"><input type="checkbox" id="pEsPago"> Es pago/vencimiento</label>
+      <input id="pVence" type="date" aria-label="Fecha de vencimiento" title="Vence" hidden>
       <button type="submit">Agregar</button>
     </form>
+    <h3 class="subsec">Pagos y vencimientos</h3>
+    <ul id="sec-atencion-pagos" class="items"></ul>
+    <h3 class="subsec">Otros pendientes</h3>
     <ul id="sec-atencion" class="items"></ul>
     <h2>Listos para enviar <span class="muted small">(necesitan tu sí)</span></h2>
     <ul id="sec-listos" class="items"></ul>
