@@ -4,23 +4,41 @@ import { pdfToText } from './pdf-text.js';
 
 const MONTHS = {
   ene: '01',
+  enero: '01',
   feb: '02',
+  febrero: '02',
   mar: '03',
+  marzo: '03',
   abr: '04',
+  abril: '04',
   may: '05',
+  mayo: '05',
   jun: '06',
+  junio: '06',
   jul: '07',
+  julio: '07',
   ago: '08',
+  agosto: '08',
   sept: '09',
   sep: '09',
+  septiembre: '09',
+  setiembre: '09',
   oct: '10',
+  octubre: '10',
   nov: '11',
+  noviembre: '11',
   dic: '12',
+  diciembre: '12',
 };
 
-const DATE_RE = /^(\d{1,2})\s+de\s+(ene|feb|mar|abr|may|jun|jul|ago|sept?|oct|nov|dic)\b/i;
+const MONTH_ALT =
+  'enero|febrero|marzo|abril|mayo|junio|julio|agosto|septi?embre|setiembre|octubre|noviembre|diciembre|ene|feb|mar|abr|may|jun|jul|ago|sept?|oct|nov|dic';
+const DATE_RE = new RegExp(`^(\\d{1,2})\\s+de\\s+(${MONTH_ALT})\\b`, 'i');
 const KIND_RE = /^(Consumo|Reembolso|Impuesto)\b/i;
-const AMT_RE = /([‒–—−\-+]|)\s*(US\$|U\$S|\$)\s*([\d.]+,\d{2}|\d+,\d{2}|\d+)/;
+/** Standalone kind row from MP print layout — not "Impuesto al … $ amount". */
+const KIND_ONLY_RE = /^(Consumo|Reembolso|Impuesto)\s*$/i;
+// Decimals first; then dotted thousands without cents ($ 91.000); then plain int.
+const AMT_RE = /([‒–—−\-+]|)\s*(US\$|U\$S|\$)\s*([\d.]+,\d{2}|\d{1,3}(?:\.\d{3})+|\d+)/;
 
 function parseMpDate(line, yearHint) {
   const m = String(line).match(DATE_RE);
@@ -88,7 +106,9 @@ export function parseMpCardText(text, { account_id = 'mp_card', yearHint, monthH
       dateIdx += 1;
       continue;
     }
-    if (KIND_RE.test(line)) continue;
+    // Skip bare kind rows only. Descriptions like "Impuesto al sello … $ 10.400,33"
+    // must still be parsed as merchant+amount lines.
+    if (KIND_ONLY_RE.test(line)) continue;
 
     const amt = extractAmt(line);
     if (!amt) continue;
@@ -155,7 +175,9 @@ export function detectMpCardPdf(text) {
   if (/Visa\s*N|American Express|\bAmex\b|Merpago\*/i.test(t)) return false;
   if (/Santander|Caja de Ahorro|Cuenta única/i.test(t) && !/Cierra el/i.test(t)) return false;
   const hasKind = /\n\s*Consumo\s*\n/i.test(`\n${t}\n`) || /\n\s*Reembolso\s*\n/i.test(`\n${t}\n`);
-  const hasMpDate = /\d{1,2}\s+de\s+(ene|feb|mar|abr|may|jun|jul|ago|sept?|oct|nov|dic)\b/i.test(t);
+  const hasMpDate = new RegExp(`\\d{1,2}\\s+de\\s+(${MONTH_ALT})\\b`, 'i').test(t);
   const hasClose = /Cierra el\s+\d{1,2}\//i.test(t);
-  return hasKind && hasMpDate && (hasClose || /Mercado\s*Pago|MercadoPago/i.test(t));
+  const hasVence = /Vence el\s+\d{1,2}\/(ene|feb|mar|abr|may|jun|jul|ago|sept?|oct|nov|dic)/i.test(t);
+  const hasBrand = /Mercado\s*Pago|MercadoPago/i.test(t);
+  return hasKind && hasMpDate && (hasClose || hasVence || hasBrand);
 }

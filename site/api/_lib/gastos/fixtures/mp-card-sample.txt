@@ -1,14 +1,17 @@
 Mercado Pago
 Cierra el 15/oct · Vence el 25/oct
 Saldo $ 999.999,00
-15 de oct
-14 de oct
-13 de oct
+15 de octubre
 Cafe Demo 	 $ 1.250,00
 Consumo
-YPF Demo 	 $ 30.000,00
+14 de oct
+YPF Demo 	 $ 91.000
 Consumo
+13 de octubre
 Refund Demo 	 $ 500,00
 Reembolso
+12 de octubre
 Cloud Demo 	 US$ 12,00
 Consumo
+Impuesto al sello demo 	 $ 10.400,33
+Impuesto
