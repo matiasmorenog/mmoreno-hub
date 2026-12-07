@@ -175,7 +175,7 @@ test('mp card print-pdf emits one tx per kind pair, skips summary totals', () =>
   const text = fs.readFileSync(path.join(fixtures, 'mp-card-sample.txt'), 'utf8');
   assert.equal(detectMpCardPdf(text), true);
   const parsed = parseMpCardText(text, { yearHint: 2026 });
-  assert.equal(parsed.txs.length, 4);
+  assert.equal(parsed.txs.length, 5);
   assert.ok(!parsed.txs.some((t) => Math.abs(t.amount) === 999999));
   assert.ok(parsed.warnings.includes('mp_card_print_pdf_fragile'));
   const refund = parsed.txs.find((t) => /Reembolso/i.test(t.tx_type));
@@ -183,6 +183,15 @@ test('mp card print-pdf emits one tx per kind pair, skips summary totals', () =>
   assert.ok(refund.amount > 0);
   const usd = parsed.txs.find((t) => t.currency === 'USD');
   assert.ok(usd);
+  const ypf = parsed.txs.find((t) => /YPF Demo/i.test(t.merchant));
+  assert.ok(ypf);
+  assert.equal(ypf.amount, -91000);
+  assert.equal(ypf.fecha, '2026-10-14');
+  assert.equal(parsed.txs[0].fecha, '2026-10-15');
+  const stamp = parsed.txs.find((t) => /Impuesto al sello/i.test(t.merchant));
+  assert.ok(stamp);
+  assert.equal(stamp.tx_type, 'impuesto');
+  assert.equal(stamp.amount, -10400.33);
 });
 
 test('santander card text is not detected as mp card', () => {
